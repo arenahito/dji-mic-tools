@@ -6,9 +6,9 @@ namespace DjiMic;
 internal static class MicIcon
 {
     // CreateIconIndirect copies both bitmaps. The caller owns only the resulting HICON.
-    public static nint Create(int size, bool light, int code)
+    public static nint Create(int size, bool light, TrayImage image)
     {
-        var pixels = MicPixels.Render(size, light, code);
+        var pixels = image.Render(size, light);
         var header = new BitmapHeader
         {
             Size = Marshal.SizeOf<BitmapHeader>(), Width = size, Height = -size, Planes = 1, Bits = 32

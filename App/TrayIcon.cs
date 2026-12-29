@@ -16,6 +16,7 @@ internal sealed class TrayIcon : IDisposable
     private readonly Action open, exit;
     private readonly nint hwnd;
     private TrayState? previous;
+    private TrayImage? previousImage;
     private long nextAttempt;
     private bool dirty = true, registered, disposed, menuOpen;
     private int size;
@@ -31,10 +32,11 @@ internal sealed class TrayIcon : IDisposable
             throw new Win32Exception();
     }
 
-    public void Update(TrayState state)
+    public void Update(TrayState state, TrayMode mode)
     {
-        if (disposed || (!dirty && previous == state) || Environment.TickCount64 < nextAttempt) return;
-        bool redraw = !registered || previous?.IconCode != state.IconCode;
+        if (disposed || Environment.TickCount64 < nextAttempt) return;
+        var image = state.Image(mode);
+        bool redraw = !registered || previousImage != image;
         if (dirty)
         {
             var taskbar = FindWindowW("Shell_TrayWnd", null);
@@ -54,7 +56,7 @@ internal sealed class TrayIcon : IDisposable
         info.Tip = state.Tooltip;
         if (redraw)
         {
-            info.Icon = MicIcon.Create(size, light, state.IconCode);
+            info.Icon = MicIcon.Create(size, light, image);
             info.Flags |= IconFlag;
         }
         try
@@ -65,6 +67,7 @@ internal sealed class TrayIcon : IDisposable
             {
                 registered = true;
                 previous = state;
+                previousImage = image;
             }
             else
             {

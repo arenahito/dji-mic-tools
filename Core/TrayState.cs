@@ -2,14 +2,28 @@ namespace DjiMic;
 
 public enum ReceiverState { Waiting, Live, TimedOut, Missing, Unavailable }
 
+public readonly record struct TrayImage(int Left, int? Right = null)
+{
+    public int[] Render(int size, bool light) => Right is int right
+        ? BarPixels.Render(size, light, Left, right)
+        : MicPixels.Render(size, light, Left);
+}
+
 public readonly record struct TrayState(ReceiverState Receiver, int? Tx1 = null, int? Tx2 = null)
 {
     // Null means no link. Code zero means a link without a usable gauge.
-    public int IconCode => Receiver switch
+    private int Code(int? slot) => Receiver switch
     {
         ReceiverState.Missing => -1,
-        ReceiverState.Live => Math.Max(Tx1 ?? -1, Tx2 ?? -1),
+        ReceiverState.Live => slot ?? -1,
         _ => 0
+    };
+
+    public TrayImage Image(TrayMode mode) => mode switch
+    {
+        TrayMode.Transmitter2 => new(Code(Tx2)),
+        TrayMode.Both => new(Code(Tx1), Code(Tx2)),
+        _ => new(Code(Tx1))
     };
 
     public string Tooltip => "DJI Mic Tools · " + (Receiver switch

@@ -52,6 +52,7 @@ if (args is ["--probe"])
 ProtocolTests.Run();
 FieldTests.Run();
 TrayTests.Run();
+BarTests.Run();
 PixelTests.Run();
 PreviewTests.Run();
 MeterTests.Run();

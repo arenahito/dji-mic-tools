@@ -17,9 +17,13 @@ public sealed partial class MainWindow : Window
     private IOException? problem;
     private readonly WindowLifetime lifetime = new();
     private readonly TrayIcon tray;
+    private readonly TrayPreference preference = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DjiMicTools"));
+    private TrayMode trayMode;
     private readonly Task listener;
     private readonly nint hwnd;
     private uint windowDpi;
+    private double initialHeight = 566;
     private bool cleanupComplete;
     private byte[]? renderedStatus;
     private readonly Identity?[] renderedUnits = new Identity?[3];
@@ -50,6 +54,14 @@ public sealed partial class MainWindow : Window
         var presenter = (OverlappedPresenter)AppWindow.Presenter;
         presenter.IsMaximizable = false;
         ConstrainSize(presenter, initial: true);
+        Settings.Loaded += (_, _) =>
+        {
+            // Include non-client chrome and the fixed header, plus the full scroll content.
+            double scale = Settings.XamlRoot.RasterizationScale;
+            initialHeight = AppWindow.Size.Height / scale - Settings.ActualHeight
+                + SettingsContent.DesiredSize.Height + 1;
+            ConstrainSize(presenter, initial: true);
+        };
         AppWindow.Changed += (_, change) =>
         {
             if (change.DidSizeChange || change.DidPositionChange || change.DidPresenterChange)
@@ -58,6 +70,7 @@ public sealed partial class MainWindow : Window
         ConfigureSettings();
         var queue = DispatcherQueue;
         tray = new TrayIcon(hwnd, () => queue.TryEnqueue(Open), () => queue.TryEnqueue(Exit));
+        ConfigureTrayMode();
         AppWindow.Closing += (_, args) =>
         {
             if (cleanupComplete) return;
@@ -141,18 +154,29 @@ public sealed partial class MainWindow : Window
         uint dpi = GetDpiForWindow(hwnd);
         if (dpi == 0) return;
         int width = (int)(824 * dpi / 96);
-        int minimumHeight = (int)(566 * dpi / 96);
+        var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
+        var work = display.WorkArea;
+        int minimumHeight = Math.Min(work.Height, (int)Math.Ceiling(initialHeight * dpi / 96));
         if (dpi != windowDpi)
         {
             windowDpi = dpi;
             presenter.PreferredMaximumWidth = null;
             presenter.PreferredMinimumWidth = width;
             presenter.PreferredMaximumWidth = width;
-            presenter.PreferredMinimumHeight = minimumHeight;
         }
+        if (presenter.PreferredMinimumHeight != minimumHeight)
+            presenter.PreferredMinimumHeight = minimumHeight;
         var size = AppWindow.Size;
-        if (initial || size.Width != width || size.Height < minimumHeight)
-            AppWindow.Resize(new Windows.Graphics.SizeInt32(width, initial ? minimumHeight : Math.Max(size.Height, minimumHeight)));
+        if (initial)
+        {
+            var origin = display.OuterBounds;
+            var position = AppWindow.Position;
+            int x = Math.Clamp(position.X - origin.X, 0, Math.Max(0, work.Width - width));
+            int y = Math.Clamp(position.Y - origin.Y, 0, work.Height - minimumHeight);
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, minimumHeight), display);
+        }
+        else if (size.Width != width || size.Height < minimumHeight)
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(width, Math.Max(size.Height, minimumHeight)));
     }
 
     private void ChangeTab(object sender, RoutedEventArgs args)
@@ -166,6 +190,22 @@ public sealed partial class MainWindow : Window
         AutomationProperties.SetItemStatus(InfoTab, showDetails ? "Selected" : "");
         forceRefresh = true;
         Refresh();
+    }
+
+    private void ConfigureTrayMode()
+    {
+        trayMode = preference.Load();
+        TrayMode[] modes = [TrayMode.Transmitter1, TrayMode.Transmitter2, TrayMode.Both];
+        TrayChoice.ItemsSource = new[] { "TX1", "TX2", "Both TX" };
+        TrayChoice.SelectedIndex = Array.IndexOf(modes, trayMode);
+        TrayChoice.SelectionChanged += (_, _) =>
+        {
+            int index = TrayChoice.SelectedIndex;
+            if (index < 0 || trayMode == modes[index]) return;
+            trayMode = modes[index];
+            Refresh();
+            SaveError.Visibility = preference.Save(trayMode) ? Visibility.Collapsed : Visibility.Visible;
+        };
     }
 
     private void ConfigureSettings()
@@ -296,7 +336,7 @@ public sealed partial class MainWindow : Window
                 }
             }
         }
-        tray.Update(status);
+        tray.Update(status, trayMode);
         if (!visible) return;
         First.Update(1, first.State, first.Battery, first.Level);
         Second.Update(2, second.State, second.Battery, second.Level);

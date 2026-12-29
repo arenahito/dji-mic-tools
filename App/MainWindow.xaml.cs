@@ -365,6 +365,7 @@ public sealed partial class MainWindow : Window
         string? reading1 = null, reading2 = null;
         bool changed = false;
         string message = "";
+        ReceiverDriver? driver = null;
         lock (sync)
         {
             long now = Environment.TickCount64;
@@ -382,6 +383,7 @@ public sealed partial class MainWindow : Window
                     _ => "Unavailable"
                 };
                 message = writer.VerifiedAt >= 0 && now - writer.VerifiedAt > 5000 ? "" : writer.Message;
+                driver = (problem as DriverRequiredException)?.Target;
                 changed = forceRefresh || !settings.SameSession(data) || state != lastState || problem?.Message != lastError ||
                     !SamePayload(renderedStatus, data.Status) || !renderedUnits.AsSpan().SequenceEqual(data.Units);
                 foreach (string key in Keys)
@@ -425,6 +427,7 @@ public sealed partial class MainWindow : Window
             return;
         }
         if (WriteStatus.Text != message) WriteStatus.Text = message;
+        UpdateDriverSetup(driver, status.Receiver);
         First.Update(1, first.State, first.Battery, first.Level);
         Second.Update(2, second.State, second.Battery, second.Level);
         if (showTest) RefreshAudio();

@@ -22,14 +22,14 @@ public static class Receiver
 
         var path = FindPath(new Guid("e3fac119-e898-44ee-8b2c-db35f5597ff6"))
             ?? FindPath(new Guid("dee824ef-729b-4a0e-9c14-b7117d33a817"))
-            ?? throw new ReceiverMissingException();
+            ?? throw ReceiverDriver.MissingInterface();
 
         const uint genericReadWrite = 0xC0000000, openExisting = 3, overlapped = 0x40000000;
         using var file = CreateFileW(path, genericReadWrite, FileShare.ReadWrite, 0, openExisting, overlapped, 0);
         if (file.IsInvalid)
-            throw Failure("Open receiver");
+            throw ReceiverDriver.MissingInterface(Failure("Open receiver"));
         if (!WinUsb_Initialize(file, out var usb))
-            throw Failure("Initialize WinUSB");
+            throw ReceiverDriver.MissingInterface(Failure("Initialize WinUSB"));
         try
         {
             // Bound synchronous reads on this handle so shutdown also works on a silent receiver.

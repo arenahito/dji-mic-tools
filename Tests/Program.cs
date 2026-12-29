@@ -1,5 +1,14 @@
 using DjiMic;
 
+if (args is ["--check-driver"])
+{
+    var target = ReceiverDriver.Inspect();
+    Console.WriteLine($"Receiver present: {target != null}, WinUSB bound: {target?.IsWinUsb}, setup eligible: {target?.Eligible}");
+    WinUsbBinding.VerifyInboxDriver(target?.Instance);
+    Console.WriteLine("Microsoft WinUSB driver candidate found.");
+    return 0;
+}
+
 if (args is ["--probe"])
 {
     var reader = new FrameReader();
@@ -58,5 +67,6 @@ DeviceSettingsTests.Run();
 CommandTests.Run();
 MeterTests.Run();
 MicTestTests.Run();
-Console.WriteLine("Protocol, field, tray, icon, device settings, command, meter and mic test suites passed.");
+DriverTests.Run();
+Console.WriteLine("Protocol, field, tray, icon, device settings, command, meter, mic test and driver suites passed.");
 return 0;

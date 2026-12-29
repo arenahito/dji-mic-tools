@@ -1,6 +1,28 @@
 # DJI Mic Tools
 
-WinUI 3 monitor and settings controller for the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Targets Windows 11 24H2 or later on x64 with .NET 11 and an existing WinUSB binding on USB interface MI_06 (2CA3:4011).
+WinUI 3 monitor and settings controller for the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Requires Windows 11 24H2 or later on x64.
+
+## Install and update
+
+Run `DJIMicTools-Setup-<version>.exe` to install for the current user. The installer includes the .NET and Windows App SDK runtimes, creates a Start menu shortcut and offers an optional desktop shortcut. **Launch DJI Mic Tools** is selected by default on the final page. Clear it before clicking **Finish** to skip launching the app. Silent installs skip the launch. Setup does not change drivers.
+
+To update, choose **Exit** from the tray menu and run the newer installer. To uninstall, exit the app and use **Settings → Apps → Installed apps** in Windows. Uninstall removes the installed app's sign-in entry. Local preferences are kept unless you choose to remove them. The receiver's driver and device settings stay in place.
+
+## Receiver control driver
+
+Connect one supported receiver. If **Settings** offers **Set up WinUSB**, finish any recording, click the button and approve the Windows administrator prompt. Review the device confirmation before proceeding. Replacing another driver can affect other applications that use this control interface. Choose **No** to cancel.
+
+The app selects Microsoft's built-in `winusb.inf` for the control interface `USB\VID_2CA3&PID_4011&MI_06` only. It leaves HID (MI_00) and USB audio (MI_01) alone. Reconnect the receiver if prompted. If Windows requires a restart, restart at a convenient time. Check **Devices → USB** for a live connection. If setup fails, check the receiver and Windows device installation policy before retrying.
+
+## Build the installer
+
+Use the .NET 11 SDK and the Inno Setup 6.7.3 command-line compiler on Windows x64. Run from the repository root:
+
+```powershell
+pwsh -File ".\Installer\Build.ps1" -IsccPath "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+```
+
+The script publishes a self-contained Release build and creates the installer in `bin\installer`. Pass the actual compiler location or omit the parameter when ISCC.exe is on PATH. The build does not sign the binaries.
 
 ## Run
 
@@ -40,6 +62,8 @@ In **Test**, click **Start recording**, speak, then click **Stop recording** or 
 Audio uses WASAPI shared mode. **Stop playback** keeps the clip in memory for replay from the beginning. Starting a new recording, switching tabs, minimizing, hiding or exiting the app discards the clip. The app leaves Windows audio devices and volume settings unchanged.
 
 ## Diagnostics
+
+`dotnet run --project Tests -- --check-driver` checks the receiver binding and the Windows driver candidate without installing a driver, opening an audio stream or sending device commands.
 
 ```powershell
 dotnet run --project Tests

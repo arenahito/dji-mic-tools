@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <Version>0.1.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Title>DJI Mic Tools</Title>
     <AssemblyTitle>$(Title)</AssemblyTitle>
     <Product>$(Title)</Product>
@@ -18,4 +20,16 @@
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
+  <!-- The unpackaged WinUI build generates these files outside the SDK's publish list. -->
+  <Target Name="PublishWinUIResources" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <_AppResource Include="$(TargetDir)$(AssemblyName).pri" />
+      <_AppResource Include="@(ApplicationDefinition->'$(TargetDir)%(RelativeDir)%(Filename).xbf')" />
+      <_AppResource Include="@(Page->'$(TargetDir)%(RelativeDir)%(Filename).xbf')" />
+      <ResolvedFileToPublish Include="@(_AppResource)">
+        <RelativePath>$([MSBuild]::MakeRelative('$(TargetDir)', '%(_AppResource.FullPath)'))</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

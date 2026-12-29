@@ -15,7 +15,13 @@ The single window scrolls through RX, TX1 and TX2. Closing the window keeps moni
 
 The microphone shows the lowest known battery among connected transmitters. Hover for individual codes. Codes 1–4 use green, 5 amber and 6–7 red. A slash means no receiver or no connected transmitters. A question mark means missing or expired status, unavailable access or no known battery. The app retries unavailable receivers every two seconds. A missing status for 3.5 seconds hides stale readings. Input levels expire after 1.5 seconds.
 
-The receiver and transmitter can both identify themselves as DJI Mic Mini 2. Settings use the public v2 mappings for this combination. Identity and settings may arrive separately. Levels are raw bytes and battery codes are ordinal, with 1 toward full and 7 toward empty. Neither reading is a percentage. The UI shows serial numbers and address suffixes, so redact screenshots before sharing.
+**Settings** previews changes locally. Voice tone is per transmitter, while the switches apply to both transmitters. The noise reduction indicator reflects the physical receiver switch. Hiding the window or reconnecting clears previews. **Device information** always shows received values, including serial numbers and address suffixes. Redact these before sharing screenshots.
+
+The receiver and transmitter can both identify themselves as DJI Mic Mini 2. Settings use the public v2 mappings for this combination. Identity and settings may arrive separately. Battery codes are ordinal, with 1 toward full and 7 toward empty.
+
+The input meters fill continuously from the left using the raw Windows reading clamped to 0–100. Green covers the first 80 units, amber the next 15 and red the final 5. Amber first appears above 80 and red above 95. An outlined meter indicates unavailable data. A solid empty track indicates silence when connected.
+
+These boundaries come from static analysis of `DMRealtimeLevelProgressBar` in DJI Mimo for Android v2.14.0. DJI has not supplied a public specification here. Treat the scale as a relative level without dBFS calibration or clipping detection.
 
 ## Diagnostics
 

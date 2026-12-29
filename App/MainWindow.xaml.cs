@@ -1,5 +1,9 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Text;
+using System.Globalization;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Windowing;
 using System.Runtime.InteropServices;
 
 namespace DjiMic;
@@ -15,11 +19,17 @@ public sealed partial class MainWindow : Window
     private readonly TrayIcon tray;
     private readonly Task listener;
     private readonly nint hwnd;
+    private uint windowDpi;
     private bool cleanupComplete;
     private byte[]? renderedStatus;
     private readonly Identity?[] renderedUnits = new Identity?[3];
     private TextBlock? level1, level2;
-    private string? lastSummary;
+    private readonly SettingsPreview preview = new();
+    private bool updating, showDetails, forceRefresh = true;
+    private long validFrames;
+    private long lastCount;
+    private long lastDiagnostics;
+    private string? lastError;
     private string? lastState;
 
     [DllImport("user32.dll")]
@@ -32,8 +42,20 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        var scale = GetDpiForWindow(hwnd) / 96.0;
-        AppWindow.Resize(new Windows.Graphics.SizeInt32((int)(660 * scale), (int)(760 * scale)));
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(DragRegion);
+        AppWindow.TitleBar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Tall;
+        AppWindow.TitleBar.ButtonForegroundColor = Microsoft.UI.Colors.White;
+        AppWindow.TitleBar.ButtonBackgroundColor = Microsoft.UI.Colors.Transparent;
+        var presenter = (OverlappedPresenter)AppWindow.Presenter;
+        presenter.IsMaximizable = false;
+        ConstrainSize(presenter, initial: true);
+        AppWindow.Changed += (_, change) =>
+        {
+            if (change.DidSizeChange || change.DidPositionChange || change.DidPresenterChange)
+                ConstrainSize(presenter);
+        };
+        ConfigureSettings();
         var queue = DispatcherQueue;
         tray = new TrayIcon(hwnd, () => queue.TryEnqueue(Open), () => queue.TryEnqueue(Exit));
         AppWindow.Closing += (_, args) =>
@@ -42,6 +64,8 @@ public sealed partial class MainWindow : Window
             args.Cancel = true;
             if (lifetime.Hide())
             {
+                preview.Reset();
+                forceRefresh = true;
                 AppWindow.Hide();
                 timer.Interval = TimeSpan.FromMilliseconds(750);
             }
@@ -93,6 +117,7 @@ public sealed partial class MainWindow : Window
                     lock (sync)
                     {
                         problem = null;
+                        validFrames++;
                         data.Decode(packet, Environment.TickCount64);
                     }
                 }), token);
@@ -101,6 +126,7 @@ public sealed partial class MainWindow : Window
             {
                 lock (sync)
                 {
+                    validFrames = 0;
                     data = new();
                     problem = e;
                 }
@@ -109,53 +135,186 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void ConstrainSize(OverlappedPresenter presenter, bool initial = false)
+    {
+        if (lifetime.Exiting || presenter.State == OverlappedPresenterState.Minimized) return;
+        uint dpi = GetDpiForWindow(hwnd);
+        if (dpi == 0) return;
+        int width = (int)(824 * dpi / 96);
+        int minimumHeight = (int)(566 * dpi / 96);
+        if (dpi != windowDpi)
+        {
+            windowDpi = dpi;
+            presenter.PreferredMaximumWidth = null;
+            presenter.PreferredMinimumWidth = width;
+            presenter.PreferredMaximumWidth = width;
+            presenter.PreferredMinimumHeight = minimumHeight;
+        }
+        var size = AppWindow.Size;
+        if (initial || size.Width != width || size.Height < minimumHeight)
+            AppWindow.Resize(new Windows.Graphics.SizeInt32(width, initial ? minimumHeight : Math.Max(size.Height, minimumHeight)));
+    }
+
+    private void ChangeTab(object sender, RoutedEventArgs args)
+    {
+        showDetails = ReferenceEquals(sender, InfoTab);
+        Settings.Visibility = SettingsLine.Visibility = showDetails ? Visibility.Collapsed : Visibility.Visible;
+        Details.Visibility = InfoLine.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
+        SettingsTab.FontWeight = showDetails ? FontWeights.Normal : FontWeights.SemiBold;
+        InfoTab.FontWeight = showDetails ? FontWeights.SemiBold : FontWeights.Normal;
+        AutomationProperties.SetItemStatus(SettingsTab, showDetails ? "" : "Selected");
+        AutomationProperties.SetItemStatus(InfoTab, showDetails ? "Selected" : "");
+        forceRefresh = true;
+        Refresh();
+    }
+
+    private void ConfigureSettings()
+    {
+        const string hint = "Preview only. Device settings stay unchanged.";
+        foreach (var box in new[] { Tone1, Tone2, Channel, Gain })
+        {
+            box.ItemsSource = box == Channel ? new[] { "Mono", "Stereo", "Safety Track" } :
+                box == Gain ? new[] { "-12 dB", "-6 dB", "0 dB", "+6 dB", "+12 dB" } :
+                new[] { "Standard", "Rich", "Bright" };
+            ToolTipService.SetToolTip(box, hint);
+            box.SelectionChanged += (_, _) =>
+            {
+                if (updating || box.SelectedItem is not string value) return;
+                preview.Set(box.Name, box == Gain ? value.Split(' ')[0].TrimStart('+') : value);
+            };
+        }
+        foreach (var toggle in new[] { LowCut, AutoOff, Led, Clip })
+        {
+            ToolTipService.SetToolTip(toggle, "Shared by both transmitters. " + hint);
+            toggle.Toggled += (_, _) =>
+            {
+                if (!updating) preview.Set(toggle.Name, toggle.IsOn ? "On" : "Off");
+            };
+        }
+        ToolTipService.SetToolTip(Stepper, hint);
+        Increase.Click += (_, _) => Step(1);
+        Decrease.Click += (_, _) => Step(-1);
+    }
+
+    private void Step(int delta)
+    {
+        if (!int.TryParse(preview.Get("Monitor"), out int value)) return;
+        preview.Set("Monitor", Math.Clamp(value + delta, -12, 12).ToString(CultureInfo.InvariantCulture));
+        UpdateMonitor();
+    }
+
+    private static string Decibels(string number) =>
+        (int.Parse(number, CultureInfo.InvariantCulture) > 0 ? "+" : "") + number + " dB";
+
+    private void UpdateMonitor()
+    {
+        string? gain = preview.Get("Monitor");
+        MonitorValue.Text = gain == null ? "—" : Decibels(gain);
+        Increase.IsEnabled = gain != null && gain != "12";
+        Decrease.IsEnabled = gain != null && gain != "-12";
+        Stepper.Opacity = gain == null ? .45 : 1;
+    }
+
+    private void UpdateSettings()
+    {
+        updating = true;
+        try
+        {
+            foreach (var box in new[] { Tone1, Tone2, Channel, Gain })
+            {
+                string? value = preview.Get(box.Name);
+                box.IsEnabled = value != null;
+                box.SelectedItem = value != null && box == Gain ? Decibels(value) : value;
+            }
+            foreach (var toggle in new[] { LowCut, AutoOff, Led, Clip })
+            {
+                string? value = preview.Get(toggle.Name);
+                toggle.IsEnabled = value != null;
+                toggle.IsOn = value == "On";
+            }
+            UpdateMonitor();
+        }
+        finally { updating = false; }
+    }
+
     private void Refresh()
     {
         if (lifetime.Exiting) return;
-        TrayState status;
         bool visible = !lifetime.Hidden && !IsIconic(hwnd);
+        TrayState status;
+        Meter first = default, second = default;
         Dictionary<string, string>[]? rows = null;
-        string? summary = null, state = null, first = null, second = null;
+        Dictionary<string, string>? usb = null;
+        string? reading1 = null, reading2 = null;
+        bool changed = false;
         lock (sync)
         {
             long now = Environment.TickCount64;
             status = TrayState.From(data, now, problem);
             if (visible)
             {
-                bool live = data.IsLive(now);
-                state = live ? "Connected" : problem != null ? "Unavailable" :
-                    data.Status == null ? "Waiting for v2 status" : "Status timed out";
-                first = data.Reading(1, now);
-                second = data.Reading(2, now);
-                summary = live ? $"USB connected   ·   TX1  {first}   ·   TX2  {second}"
-                    : problem != null ? $"{problem.Message} Retrying…" : state;
-                if (state != lastState || !SamePayload(renderedStatus, data.Status) ||
-                    !renderedUnits.AsSpan().SequenceEqual(data.Units))
+                first = Meter.Read(data, status, 1, now);
+                second = Meter.Read(data, status, 2, now);
+                string state = status.Receiver switch
                 {
-                    rows = [data.Rows(0, now, state), data.Rows(1, now, state), data.Rows(2, now, state)];
+                    ReceiverState.Live => "Connected",
+                    ReceiverState.Waiting => "Waiting for status",
+                    ReceiverState.TimedOut => "Status expired",
+                    ReceiverState.Missing => "Disconnected",
+                    _ => "Unavailable"
+                };
+                changed = forceRefresh || !preview.SameSession(data) || state != lastState || problem?.Message != lastError ||
+                    !SamePayload(renderedStatus, data.Status) || !renderedUnits.AsSpan().SequenceEqual(data.Units);
+                if (changed)
+                {
+                    preview.Sync(data, now);
+                    if (showDetails)
+                        rows = [data.Rows(0, now, state), data.Rows(1, now, state), data.Rows(2, now, state)];
                     renderedStatus = data.Status;
                     data.Units.CopyTo(renderedUnits, 0);
+                    lastState = state;
+                    lastError = problem?.Message;
+                    forceRefresh = false;
+                }
+                if (showDetails)
+                {
+                    reading1 = data.Reading(1, now);
+                    reading2 = data.Reading(2, now);
+                    if (changed || (validFrames != lastCount && now - lastDiagnostics >= 1000))
+                    {
+                        usb = new()
+                        {
+                            ["Status"] = problem == null ? state : state + " · " + problem.Message,
+                            ["VID / PID"] = "2CA3 / 4011",
+                            ["Interface"] = "WinUSB · MI_06 · Bulk IN 0x86",
+                            ["Protocol"] = "DJI v2 · Read only",
+                            ["Valid frames"] = validFrames.ToString(CultureInfo.InvariantCulture)
+                        };
+                        lastCount = validFrames;
+                        lastDiagnostics = now;
+                    }
                 }
             }
         }
         tray.Update(status);
         if (!visible) return;
-        if (lastState != state) Title = $"DJI Mic Tools · {state}";
-        if (lastSummary != summary)
+        First.Update(1, first.State, first.Battery, first.Level);
+        Second.Update(2, second.State, second.Battery, second.Level);
+        if (changed)
         {
-            Summary.Text = summary;
-            if (rows == null)
-            {
-                if (level1 != null && level1.Text != first) level1.Text = first;
-                if (level2 != null && level2.Text != second) level2.Text = second;
-            }
+            Noise.Text = preview.NoiseReduction;
+            if (!showDetails) UpdateSettings();
         }
-        lastState = state;
-        lastSummary = summary;
-        if (rows == null) return;
-        Render(Rx, rows[0]);
-        level1 = Render(Tx1, rows[1]);
-        level2 = Render(Tx2, rows[2]);
+        if (!showDetails) return;
+        if (usb != null) Render(Usb, usb);
+        if (rows != null)
+        {
+            Render(Rx, rows[0]);
+            level1 = Render(Tx1, rows[1]);
+            level2 = Render(Tx2, rows[2]);
+        }
+        if (level1 != null && level1.Text != reading1) level1.Text = reading1;
+        if (level2 != null && level2.Text != reading2) level2.Text = reading2;
     }
 
     // Sequence number and CRC change even when all status fields stay the same.

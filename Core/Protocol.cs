@@ -60,6 +60,7 @@ public sealed class Telemetry
 {
     public byte[]? Status { get; private set; }
     public long StatusAt { get; private set; }
+    public long LinkRevision { get; private set; }
     public Identity?[] Units { get; } = new Identity?[3];
     public (byte Value, long At)?[] Levels { get; } = new (byte, long)?[3];
 
@@ -84,6 +85,7 @@ public sealed class Telemetry
             for (int i = 52; i < p.Length - 2; i += 32)
                 if (p[i] != 2 || p[i + 1] is not (1 or 2) || p[i + 5] != 26 ||
                     (i > 52 && p[i + 1] == p[53])) return "Other";
+            if (!this.IsLive(now) || Status![44] != p[44]) LinkRevision++;
             Status = p;
             StatusAt = now;
             for (int unit = 1; unit <= 2; unit++)

@@ -26,6 +26,7 @@ if (args is ["--probe"])
     }
     foreach (var pair in counts) Console.WriteLine(pair);
     Console.WriteLine($"TX1 distinct levels: {levels.Count}");
+    if (levels.Count > 0) Console.WriteLine($"TX1 raw range: {levels.Min()}..{levels.Max()}");
     for (int i = 0; i < 3; i++)
     {
         var id = data.Units[i];
@@ -52,5 +53,7 @@ ProtocolTests.Run();
 FieldTests.Run();
 TrayTests.Run();
 PixelTests.Run();
-Console.WriteLine("Protocol, field, tray lifecycle and icon tests passed.");
+PreviewTests.Run();
+MeterTests.Run();
+Console.WriteLine("Protocol, field, tray lifecycle, icon, preview and meter tests passed.");
 return 0;

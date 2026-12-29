@@ -15,7 +15,7 @@ public partial class App : Application
         reopen = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\DjiMicTools.Reopen", out bool first);
         if (!first)
         {
-            reopen.Set();
+            if (StartupPreference.ShouldReopen(Environment.GetCommandLineArgs())) reopen.Set();
             reopen.Dispose();
             Exit();
             return;
@@ -29,6 +29,6 @@ public partial class App : Application
             registration.Unregister(null);
             reopen.Dispose();
         };
-        window.Activate();
+        if (!window.StartsHidden) window.Activate();
     }
 }

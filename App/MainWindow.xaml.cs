@@ -17,8 +17,12 @@ public sealed partial class MainWindow : Window
     private IOException? problem;
     private readonly WindowLifetime lifetime = new();
     private readonly TrayIcon tray;
-    private readonly TrayPreference preference = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DjiMicTools"));
+    private static readonly string PreferencesDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DjiMicTools");
+    private readonly TrayPreference preference = new(PreferencesDirectory);
+    private readonly StartupPreference startup = new(PreferencesDirectory);
+    private bool syncingStartup;
+    public bool StartsHidden { get; }
     private TrayMode trayMode;
     private readonly Task listener;
     private readonly nint hwnd;
@@ -48,6 +52,12 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         micTest = new(testAudio);
+        StartsHidden = !startup.ShowWindow;
+        if (StartsHidden)
+        {
+            lifetime.Hide();
+            timer.Interval = TimeSpan.FromMilliseconds(750);
+        }
         InitializeComponent();
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
@@ -76,6 +86,7 @@ public sealed partial class MainWindow : Window
         var queue = DispatcherQueue;
         tray = new TrayIcon(hwnd, () => queue.TryEnqueue(Open), () => queue.TryEnqueue(Exit));
         ConfigureTrayMode();
+        ConfigureStartup();
         AppWindow.Closing += (_, args) =>
         {
             if (cleanupComplete) return;
@@ -210,7 +221,7 @@ public sealed partial class MainWindow : Window
         }
         SelectPage(SettingsTab, SettingsLine, Settings);
         showDetails = SelectPage(InfoTab, InfoLine, Details);
-        SelectPage(ApplicationTab, ApplicationLine, ApplicationPage);
+        if (SelectPage(ApplicationTab, ApplicationLine, ApplicationPage)) RefreshStartup();
         showTest = SelectPage(TestTab, TestLine, TestPage);
         if (!showTest) micTest.Cancel();
         nextScan = 0;
@@ -232,6 +243,39 @@ public sealed partial class MainWindow : Window
             Refresh();
             SaveError.Visibility = preference.Save(trayMode) ? Visibility.Collapsed : Visibility.Visible;
         };
+    }
+
+    private void ConfigureStartup()
+    {
+        LaunchAtSignIn.Toggled += (_, _) =>
+        {
+            if (syncingStartup) return;
+            bool requested = LaunchAtSignIn.IsOn;
+            bool? result = SignInRegistration.Set(requested);
+            RefreshStartup(result == requested ? "" : "Could not update Windows sign-in.");
+        };
+        ShowAtStartup.Toggled += (_, _) =>
+        {
+            if (syncingStartup) return;
+            RefreshStartup(startup.Save(ShowAtStartup.IsOn) ? "" : "Could not save the window preference.");
+        };
+        Activated += (_, args) =>
+        {
+            if (args.WindowActivationState != WindowActivationState.Deactivated &&
+                ApplicationPage.Visibility == Visibility.Visible) RefreshStartup();
+        };
+    }
+
+    private void RefreshStartup(string error = "")
+    {
+        bool? registered = SignInRegistration.Read();
+        syncingStartup = true;
+        LaunchAtSignIn.IsEnabled = registered.HasValue;
+        LaunchAtSignIn.IsOn = registered == true;
+        ShowAtStartup.IsOn = startup.ShowWindow;
+        syncingStartup = false;
+        StartupError.Text = registered == null ? "Windows sign-in registration unavailable or in use." : error;
+        StartupError.Visibility = StartupError.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void ConfigureSettings()

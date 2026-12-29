@@ -13,7 +13,9 @@ dotnet build App
 
 The single window scrolls through RX, TX1 and TX2. Closing the window keeps monitoring in the notification area. Double-click the microphone, launch the app again or right-click and choose **Open window** to restore it. Choose **Exit** from the tray menu to release the receiver and quit. Windows may place the icon in the hidden icons area.
 
-Under **App Settings → Tray icon**, choose **TX1** (default), **TX2** or **Both TX**. A single microphone tracks the selected transmitter even if it disconnects. Dual bars always show TX1 on the left and TX2 on the right. Hover for both battery codes. The app saves only this display choice in `%LOCALAPPDATA%\DjiMicTools\tray-mode.txt`.
+Under **App Settings → Tray icon**, choose **TX1** (default), **TX2** or **Both TX**. A single microphone tracks the selected transmitter even if it disconnects. Dual bars always show TX1 on the left and TX2 on the right. Hover for both battery codes. The app saves this display choice in `%LOCALAPPDATA%\DjiMicTools\tray-mode.txt`.
+
+For tray-only startup, enable **Launch at Windows sign-in** (off by default) and turn off **Show window on startup** (on by default). The first switch controls the current user's Windows Run entry for this executable. Turn it off before moving the app. The second applies to both sign-in and manual launches and uses a `start-hidden` marker in the same settings folder. Launching the app manually while it is already running opens the existing window.
 
 Codes 1–4 use green, 5 amber and 6–7 red. A slash means disconnected. A question mark on a microphone or a short dash on a bar indicates an unknown reading. The app retries unavailable receivers every two seconds. A missing status for 3.5 seconds hides stale readings. Input levels expire after 1.5 seconds.
 

@@ -58,12 +58,33 @@ static class TrayTests
         Check(Snapshot().Image(TrayMode.Transmitter2).Render(16, false).SequenceEqual(MicPixels.Render(16, false, 7)));
         Check(Snapshot().Image(TrayMode.Both).Render(28, true).SequenceEqual(BarPixels.Render(28, true, 0, 7)));
         CheckPreferences();
+        CheckStartup();
 
         var life = new WindowLifetime();
         Check(!life.Hidden && life.Hide() && life.Hidden && !life.Exiting);
         Check(!life.Hide() && life.Open() && !life.Hidden);
         Check(life.Hide() && life.BeginExit() && life.Exiting);
         Check(!life.BeginExit() && !life.Open() && !life.Hide());
+    }
+
+    private static void CheckStartup()
+    {
+        const string exe = @"C:\Program Files\DJI Mic Tools\DjiMicTools.exe";
+        Check(StartupPreference.Command(exe) == $"\"{exe}\" --sign-in");
+        Check(StartupPreference.ShouldReopen([exe]));
+        Check(!StartupPreference.ShouldReopen([exe, "--sign-in"]));
+        var root = Directory.CreateTempSubdirectory("DjiMicTools-");
+        try
+        {
+            var settings = new StartupPreference(root.FullName);
+            var tray = new TrayPreference(root.FullName);
+            Check(settings.ShowWindow && tray.Save(TrayMode.Both));
+            Check(settings.Save(false) && !new StartupPreference(root.FullName).ShowWindow);
+            Check(settings.Save(false) && settings.Save(true) && new StartupPreference(root.FullName).ShowWindow);
+            Check(tray.Load() == TrayMode.Both);
+            Check(!new StartupPreference(root.GetFiles().Single().FullName).Save(false));
+        }
+        finally { root.Delete(recursive: true); }
     }
 
     private static void CheckPreferences()

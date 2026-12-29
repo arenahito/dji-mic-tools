@@ -185,6 +185,15 @@
                             <ComboBox x:Name="TrayChoice" Width="110" AutomationProperties.Name="Tray icon"/>
                         </Grid>
                         <TextBlock x:Name="SaveError" Visibility="Collapsed" TextWrapping="Wrap" Text="Could not save the tray icon choice. It will apply for this session only."/>
+                        <Grid Style="{StaticResource Setting}">
+                            <TextBlock Text="Launch at Windows sign-in" Style="{StaticResource Label}"/>
+                            <ToggleSwitch x:Name="LaunchAtSignIn" AutomationProperties.Name="Launch at Windows sign-in"/>
+                        </Grid>
+                        <Grid Style="{StaticResource Setting}">
+                            <TextBlock Text="Show window on startup" Style="{StaticResource Label}"/>
+                            <ToggleSwitch x:Name="ShowAtStartup" AutomationProperties.Name="Show window on startup"/>
+                        </Grid>
+                        <TextBlock x:Name="StartupError" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

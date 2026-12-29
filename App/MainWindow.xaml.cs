@@ -32,7 +32,7 @@ public sealed partial class MainWindow : Window
     private readonly SettingWriter writer = new();
     private readonly HashSet<string> writable = [];
     private static readonly string[] Keys = ["Tone1", "Tone2", "LowCut", "AutoOff", "Led", "Clip", "Channel", "Gain", "Monitor"];
-    private bool updating, showDetails, forceRefresh = true;
+    private bool updating, showDetails, showTest, forceRefresh = true;
     private long validFrames;
     private long lastCount;
     private long lastDiagnostics;
@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        micTest = new(testAudio);
         InitializeComponent();
         hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         ExtendsContentIntoTitleBar = true;
@@ -67,6 +68,7 @@ public sealed partial class MainWindow : Window
         };
         AppWindow.Changed += (_, change) =>
         {
+            if (IsIconic(hwnd) || (change.DidVisibilityChange && !AppWindow.IsVisible)) micTest.Cancel();
             if (change.DidSizeChange || change.DidPositionChange || change.DidPresenterChange)
                 ConstrainSize(presenter);
         };
@@ -80,6 +82,7 @@ public sealed partial class MainWindow : Window
             args.Cancel = true;
             if (lifetime.Hide())
             {
+                micTest.Cancel();
                 forceRefresh = true;
                 AppWindow.Hide();
                 timer.Interval = TimeSpan.FromMilliseconds(750);
@@ -109,6 +112,8 @@ public sealed partial class MainWindow : Window
         if (!lifetime.BeginExit()) return;
         timer.Stop();
         tray.Dispose();
+        micTest.Cancel();
+        await audioTask;
         // Let an in-flight channel transition finish, including its verified Mono step.
         while (!listener.IsCompleted)
         {
@@ -195,13 +200,20 @@ public sealed partial class MainWindow : Window
 
     private void ChangeTab(object sender, RoutedEventArgs args)
     {
-        showDetails = ReferenceEquals(sender, InfoTab);
-        Settings.Visibility = SettingsLine.Visibility = showDetails ? Visibility.Collapsed : Visibility.Visible;
-        Details.Visibility = InfoLine.Visibility = showDetails ? Visibility.Visible : Visibility.Collapsed;
-        SettingsTab.FontWeight = showDetails ? FontWeights.Normal : FontWeights.SemiBold;
-        InfoTab.FontWeight = showDetails ? FontWeights.SemiBold : FontWeights.Normal;
-        AutomationProperties.SetItemStatus(SettingsTab, showDetails ? "" : "Selected");
-        AutomationProperties.SetItemStatus(InfoTab, showDetails ? "Selected" : "");
+        bool SelectPage(Button tab, Border line, ScrollViewer page)
+        {
+            bool selected = ReferenceEquals(sender, tab);
+            page.Visibility = line.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            tab.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+            AutomationProperties.SetItemStatus(tab, selected ? "Selected" : "");
+            return selected;
+        }
+        SelectPage(SettingsTab, SettingsLine, Settings);
+        showDetails = SelectPage(InfoTab, InfoLine, Details);
+        SelectPage(ApplicationTab, ApplicationLine, ApplicationPage);
+        showTest = SelectPage(TestTab, TestLine, TestPage);
+        if (!showTest) micTest.Cancel();
+        nextScan = 0;
         forceRefresh = true;
         Refresh();
     }
@@ -252,7 +264,7 @@ public sealed partial class MainWindow : Window
 
     private void Apply(string key, string value)
     {
-        if (lifetime.Exiting || lifetime.Hidden || showDetails) return;
+        if (lifetime.Exiting || lifetime.Hidden || Settings.Visibility != Visibility.Visible) return;
         lock (sync) writer.Request(data, settings, key, value, Environment.TickCount64);
         forceRefresh = true;
         DispatcherQueue.TryEnqueue(Refresh);
@@ -363,10 +375,16 @@ public sealed partial class MainWindow : Window
             }
         }
         tray.Update(status, trayMode);
-        if (!visible) return;
+        if (!visible)
+        {
+            micTest.Cancel();
+            return;
+        }
         if (WriteStatus.Text != message) WriteStatus.Text = message;
         First.Update(1, first.State, first.Battery, first.Level);
         Second.Update(2, second.State, second.Battery, second.Level);
+        if (showTest) RefreshAudio();
+        if (!showDetails && Settings.Visibility != Visibility.Visible) return;
         if (changed)
         {
             Noise.Text = settings.NoiseReduction;

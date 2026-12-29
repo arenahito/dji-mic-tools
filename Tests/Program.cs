@@ -57,5 +57,6 @@ PixelTests.Run();
 DeviceSettingsTests.Run();
 CommandTests.Run();
 MeterTests.Run();
-Console.WriteLine("Protocol, field, tray, icon, device settings, command and meter tests passed.");
+MicTestTests.Run();
+Console.WriteLine("Protocol, field, tray, icon, device settings, command, meter and mic test suites passed.");
 return 0;

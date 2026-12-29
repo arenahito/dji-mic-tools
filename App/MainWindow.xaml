@@ -89,6 +89,8 @@
                         <Border x:Name="InfoLine" Background="#65EBA3" CornerRadius="2" Height="4" VerticalAlignment="Bottom" Visibility="Collapsed"/>
                     </Grid>
                 </StackPanel>
+                <TextBlock x:Name="WriteStatus" HorizontalAlignment="Right" VerticalAlignment="Center"
+                           MaxWidth="390" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
             </Grid>
             <ScrollViewer Grid.Row="2" x:Name="Settings" IsTabStop="True" AutomationProperties.Name="Settings"
                           HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">

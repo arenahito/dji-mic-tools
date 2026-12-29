@@ -62,9 +62,14 @@ public sealed class Telemetry
     public long StatusAt { get; private set; }
     public long LinkRevision { get; private set; }
     public Identity?[] Units { get; } = new Identity?[3];
+    public long?[] IdentifiedAt { get; } = new long?[3];
     public (byte Value, long At)?[] Levels { get; } = new (byte, long)?[3];
 
     public bool Connected(int unit) => Status != null && (Status[44] & unit) != 0;
+
+    public bool MatchesConnectedUnits(Identity?[] previous) =>
+        previous[0] == Units[0] && (!Connected(1) || previous[1] == Units[1]) &&
+        (!Connected(2) || previous[2] == Units[2]);
 
     public int Slot(int unit)
     {
@@ -85,6 +90,9 @@ public sealed class Telemetry
             for (int i = 52; i < p.Length - 2; i += 32)
                 if (p[i] != 2 || p[i + 1] is not (1 or 2) || p[i + 5] != 26 ||
                     (i > 52 && p[i + 1] == p[53])) return "Other";
+            if (Status != null && !this.IsLive(now))
+                for (int unit = 0; unit <= 2; unit++)
+                    if (IdentifiedAt[unit] - StatusAt < 3500) IdentifiedAt[unit] = null;
             if (!this.IsLive(now) || Status![44] != p[44]) LinkRevision++;
             Status = p;
             StatusAt = now;
@@ -93,6 +101,7 @@ public sealed class Telemetry
                 {
                     Levels[unit] = null;
                     Units[unit] = null;
+                    IdentifiedAt[unit] = null;
                 }
             return "Status";
         }
@@ -122,7 +131,10 @@ public sealed class Telemetry
             {
                 case 1 when value.Length == 18:
                     string version = $"{value[3]:D2}.{value[2]:D2}.{value[1]:D2}.{value[0]:D2}";
-                    id = id with { Firmware = version, Serial = Printable(value[4..]) };
+                    string? serial = Printable(value[4..]);
+                    if (serial != id.Serial || version != id.Firmware)
+                        id = new Identity(version, serial, null, null);
+                    IdentifiedAt[unit] = now;
                     break;
                 case 4 when value.Length == 6:
                     id = id with { Identifier = Printable(value) };

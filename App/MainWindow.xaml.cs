@@ -28,7 +28,10 @@ public sealed partial class MainWindow : Window
     private byte[]? renderedStatus;
     private readonly Identity?[] renderedUnits = new Identity?[3];
     private TextBlock? level1, level2;
-    private readonly SettingsPreview preview = new();
+    private readonly DeviceSettings settings = new();
+    private readonly SettingWriter writer = new();
+    private readonly HashSet<string> writable = [];
+    private static readonly string[] Keys = ["Tone1", "Tone2", "LowCut", "AutoOff", "Led", "Clip", "Channel", "Gain", "Monitor"];
     private bool updating, showDetails, forceRefresh = true;
     private long validFrames;
     private long lastCount;
@@ -77,7 +80,6 @@ public sealed partial class MainWindow : Window
             args.Cancel = true;
             if (lifetime.Hide())
             {
-                preview.Reset();
                 forceRefresh = true;
                 AppWindow.Hide();
                 timer.Interval = TimeSpan.FromMilliseconds(750);
@@ -107,6 +109,12 @@ public sealed partial class MainWindow : Window
         if (!lifetime.BeginExit()) return;
         timer.Stop();
         tray.Dispose();
+        // Let an in-flight channel transition finish, including its verified Mono step.
+        while (!listener.IsCompleted)
+        {
+            lock (sync) if (!writer.Busy) break;
+            await Task.Delay(100);
+        }
         stop.Cancel();
         try { await listener; }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
@@ -131,15 +139,21 @@ public sealed partial class MainWindow : Window
                     {
                         problem = null;
                         validFrames++;
-                        data.Decode(packet, Environment.TickCount64);
+                        long now = Environment.TickCount64;
+                        data.Decode(packet, now);
+                        writer.Observe(data, packet, now);
                     }
-                }), token);
+                }), token, () =>
+                {
+                    lock (sync) return writer.Take(data, Environment.TickCount64);
+                });
             }
             catch (IOException e)
             {
                 lock (sync)
                 {
                     validFrames = 0;
+                    writer.Disconnected();
                     data = new();
                     problem = e;
                 }
@@ -210,7 +224,7 @@ public sealed partial class MainWindow : Window
 
     private void ConfigureSettings()
     {
-        const string hint = "Preview only. Device settings stay unchanged.";
+        const string hint = "Applies immediately to the device.";
         foreach (var box in new[] { Tone1, Tone2, Channel, Gain })
         {
             box.ItemsSource = box == Channel ? new[] { "Mono", "Stereo", "Safety Track" } :
@@ -220,15 +234,15 @@ public sealed partial class MainWindow : Window
             box.SelectionChanged += (_, _) =>
             {
                 if (updating || box.SelectedItem is not string value) return;
-                preview.Set(box.Name, box == Gain ? value.Split(' ')[0].TrimStart('+') : value);
+                Apply(box.Name, box == Gain ? value.Split(' ')[0].TrimStart('+') : value);
             };
         }
         foreach (var toggle in new[] { LowCut, AutoOff, Led, Clip })
         {
-            ToolTipService.SetToolTip(toggle, "Shared by both transmitters. " + hint);
+            ToolTipService.SetToolTip(toggle, "Applies immediately to all connected transmitters.");
             toggle.Toggled += (_, _) =>
             {
-                if (!updating) preview.Set(toggle.Name, toggle.IsOn ? "On" : "Off");
+                if (!updating) Apply(toggle.Name, toggle.IsOn ? "On" : "Off");
             };
         }
         ToolTipService.SetToolTip(Stepper, hint);
@@ -236,11 +250,18 @@ public sealed partial class MainWindow : Window
         Decrease.Click += (_, _) => Step(-1);
     }
 
+    private void Apply(string key, string value)
+    {
+        if (lifetime.Exiting || lifetime.Hidden || showDetails) return;
+        lock (sync) writer.Request(data, settings, key, value, Environment.TickCount64);
+        forceRefresh = true;
+        DispatcherQueue.TryEnqueue(Refresh);
+    }
+
     private void Step(int delta)
     {
-        if (!int.TryParse(preview.Get("Monitor"), out int value)) return;
-        preview.Set("Monitor", Math.Clamp(value + delta, -12, 12).ToString(CultureInfo.InvariantCulture));
-        UpdateMonitor();
+        if (int.TryParse(settings.Get("Monitor"), out int value))
+            Apply("Monitor", Math.Clamp(value + delta, -12, 12).ToString(CultureInfo.InvariantCulture));
     }
 
     private static string Decibels(string number) =>
@@ -248,10 +269,10 @@ public sealed partial class MainWindow : Window
 
     private void UpdateMonitor()
     {
-        string? gain = preview.Get("Monitor");
+        string? gain = settings.Get("Monitor");
         MonitorValue.Text = gain == null ? "—" : Decibels(gain);
-        Increase.IsEnabled = gain != null && gain != "12";
-        Decrease.IsEnabled = gain != null && gain != "-12";
+        Increase.IsEnabled = writable.Contains("Monitor") && gain != null && gain != "12";
+        Decrease.IsEnabled = writable.Contains("Monitor") && gain != null && gain != "-12";
         Stepper.Opacity = gain == null ? .45 : 1;
     }
 
@@ -262,14 +283,14 @@ public sealed partial class MainWindow : Window
         {
             foreach (var box in new[] { Tone1, Tone2, Channel, Gain })
             {
-                string? value = preview.Get(box.Name);
-                box.IsEnabled = value != null;
+                string? value = settings.Get(box.Name);
+                box.IsEnabled = value != null && writable.Contains(box.Name);
                 box.SelectedItem = value != null && box == Gain ? Decibels(value) : value;
             }
             foreach (var toggle in new[] { LowCut, AutoOff, Led, Clip })
             {
-                string? value = preview.Get(toggle.Name);
-                toggle.IsEnabled = value != null;
+                string? value = settings.Get(toggle.Name);
+                toggle.IsEnabled = value != null && writable.Contains(toggle.Name);
                 toggle.IsOn = value == "On";
             }
             UpdateMonitor();
@@ -287,6 +308,7 @@ public sealed partial class MainWindow : Window
         Dictionary<string, string>? usb = null;
         string? reading1 = null, reading2 = null;
         bool changed = false;
+        string message = "";
         lock (sync)
         {
             long now = Environment.TickCount64;
@@ -303,11 +325,15 @@ public sealed partial class MainWindow : Window
                     ReceiverState.Missing => "Disconnected",
                     _ => "Unavailable"
                 };
-                changed = forceRefresh || !preview.SameSession(data) || state != lastState || problem?.Message != lastError ||
+                message = writer.VerifiedAt >= 0 && now - writer.VerifiedAt > 5000 ? "" : writer.Message;
+                changed = forceRefresh || !settings.SameSession(data) || state != lastState || problem?.Message != lastError ||
                     !SamePayload(renderedStatus, data.Status) || !renderedUnits.AsSpan().SequenceEqual(data.Units);
+                foreach (string key in Keys)
+                    changed |= !writer.Busy && SettingWriter.Supported(data, key, now)
+                        ? writable.Add(key) : writable.Remove(key);
                 if (changed)
                 {
-                    preview.Sync(data, now);
+                    settings.Sync(data, now);
                     if (showDetails)
                         rows = [data.Rows(0, now, state), data.Rows(1, now, state), data.Rows(2, now, state)];
                     renderedStatus = data.Status;
@@ -326,8 +352,8 @@ public sealed partial class MainWindow : Window
                         {
                             ["Status"] = problem == null ? state : state + " · " + problem.Message,
                             ["VID / PID"] = "2CA3 / 4011",
-                            ["Interface"] = "WinUSB · MI_06 · Bulk IN 0x86",
-                            ["Protocol"] = "DJI v2 · Read only",
+                            ["Interface"] = "WinUSB · MI_06 · IN 0x86 / OUT 0x06",
+                            ["Protocol"] = "DJI v2",
                             ["Valid frames"] = validFrames.ToString(CultureInfo.InvariantCulture)
                         };
                         lastCount = validFrames;
@@ -338,11 +364,12 @@ public sealed partial class MainWindow : Window
         }
         tray.Update(status, trayMode);
         if (!visible) return;
+        if (WriteStatus.Text != message) WriteStatus.Text = message;
         First.Update(1, first.State, first.Battery, first.Level);
         Second.Update(2, second.State, second.Battery, second.Level);
         if (changed)
         {
-            Noise.Text = preview.NoiseReduction;
+            Noise.Text = settings.NoiseReduction;
             if (!showDetails) UpdateSettings();
         }
         if (!showDetails) return;

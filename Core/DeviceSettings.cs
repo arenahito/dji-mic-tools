@@ -2,11 +2,10 @@ using System.Globalization;
 
 namespace DjiMic;
 
-public sealed class SettingsPreview
+public sealed class DeviceSettings
 {
     private const string SupportedProduct = "DJI Mic Mini 2";
     private readonly Dictionary<string, string> actual = [];
-    private readonly Dictionary<string, string> edits = [];
     private readonly Identity?[] identities = new Identity?[3];
     private Telemetry? source;
     private long revision;
@@ -14,16 +13,11 @@ public sealed class SettingsPreview
 
     public string NoiseReduction { get; private set; } = "—";
 
-    public string? Get(string key) => edits.GetValueOrDefault(key) ?? actual.GetValueOrDefault(key);
-
-    public void Set(string key, string value)
-    {
-        if (actual.ContainsKey(key)) edits[key] = value;
-    }
-
-    public void Reset() => edits.Clear();
+    public string? Get(string key) => actual.GetValueOrDefault(key);
 
     public bool SameSession(Telemetry data) => source == data && revision == data.LinkRevision;
+
+    public bool Matches(Telemetry data) => SameSession(data) && data.MatchesConnectedUnits(identities);
 
     public void Sync(Telemetry data, long now)
     {
@@ -31,7 +25,6 @@ public sealed class SettingsPreview
         bool sameLink = SameSession(data) && status?[44] == packet?[44] &&
                         identities.AsSpan().SequenceEqual(data.Units);
         if (sameLink && ReferenceEquals(status, packet)) return;
-        if (!sameLink) Reset();
         source = data;
         revision = data.LinkRevision;
         status = packet;
@@ -58,8 +51,6 @@ public sealed class SettingsPreview
             Common("Led", "Mic LED");
             Common("Clip", "Clip limiter");
         }
-        foreach (string key in edits.Keys)
-            if (!actual.ContainsKey(key)) edits.Remove(key);
 
         Dictionary<string, string>? Transmitter(int unit)
         {

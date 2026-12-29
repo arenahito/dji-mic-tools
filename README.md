@@ -1,6 +1,6 @@
 # DJI Mic Tools
 
-Read-only WinUI 3 monitor for the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Targets Windows 11 24H2 or later on x64 with .NET 11 and an existing WinUSB binding on USB interface MI_06 (2CA3:4011).
+WinUI 3 monitor and settings controller for the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Targets Windows 11 24H2 or later on x64 with .NET 11 and an existing WinUSB binding on USB interface MI_06 (2CA3:4011).
 
 ## Run
 
@@ -17,7 +17,11 @@ Under **Settings → Application → Tray icon**, choose **TX1** (default), **TX
 
 Codes 1–4 use green, 5 amber and 6–7 red. A slash means disconnected. A question mark on a microphone or a short dash on a bar indicates an unknown reading. The app retries unavailable receivers every two seconds. A missing status for 3.5 seconds hides stale readings. Input levels expire after 1.5 seconds.
 
-**Settings** previews changes locally. Voice tone is per transmitter, while the switches apply to both transmitters. The noise reduction indicator reflects the physical receiver switch. Hiding the window or reconnecting clears previews. **Device information** always shows received values, including serial numbers and address suffixes. Redact these before sharing screenshots.
+**Settings** applies each change immediately. Voice tone targets the specified transmitter. Low cut, auto power off, LED and clipping protection target all connected transmitters. Channel, RX gain and monitoring gain target the receiver. Noise reduction follows the receiver's physical switch and is read-only. Changes to audio settings can affect live input.
+
+The app enables writes only with fresh telemetry from the supported model and firmware (02.03.17.00). Shared controls require a common value across connected transmitters. Wait for **Verified on device** before making another change. This requires both a matching acknowledgment and a subsequent status update confirming the requested value. If verification fails, check **Device information** before trying again. The app does not retry automatically. Switching between Stereo and Safety Track passes through Mono. If interrupted, the receiver may remain in Mono.
+
+**Device information** shows received values, including serial numbers and address suffixes. Redact these before sharing screenshots.
 
 The receiver and transmitter can both identify themselves as DJI Mic Mini 2. Settings use the public v2 mappings for this combination. Identity and settings may arrive separately. Battery codes are ordinal, with 1 toward full and 7 toward empty.
 
@@ -33,7 +37,7 @@ dotnet run --project Tests
 dotnet run --project Tests -- --probe
 ```
 
-The first command runs synthetic tests without hardware. The second listens for 12 seconds and prints selected fields and counts without serials, address suffixes or packet dumps. Only the WinUSB bulk IN endpoint 0x86 is read. No device commands, audio capture or driver installation are involved.
+The first command runs synthetic tests without hardware. The second listens for 12 seconds and prints selected fields and counts without serials, address suffixes or packet dumps. The probe reads only WinUSB bulk IN 0x86. The app uses bulk OUT 0x06 only for user-requested device settings. Launching, restoring the window and changing the tray icon send no commands.
 
 ## Protocol references
 

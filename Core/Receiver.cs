@@ -10,11 +10,12 @@ public static class Receiver
 {
     private const string PathPrefix = @"\\?\usb#vid_2ca3&pid_4011&mi_06#";
     private const byte BulkIn = 0x86;
+    private const byte BulkOut = 0x06;
     private const uint PipeTransferTimeout = 3;
     private const int ErrorSemTimeout = 121;
     private const uint BufferSmall = 0x1A;
 
-    public static void Read(Action<byte[]> receive, CancellationToken token)
+    public static void Read(Action<byte[]> receive, CancellationToken token, Func<OutgoingSetting?>? nextSetting = null)
     {
         if (token.IsCancellationRequested)
             return;
@@ -37,8 +38,22 @@ public static class Receiver
                 throw Failure("Set read timeout");
 
             var buffer = new byte[4096];
+            bool outputReady = false;
             while (!token.IsCancellationRequested)
             {
+                if (nextSetting?.Invoke()?.Bytes is { } packet)
+                {
+                    if (!outputReady)
+                    {
+                        if (!WinUsb_SetPipePolicy(usb, BulkOut, PipeTransferTimeout, sizeof(uint), ref timeoutMs))
+                            throw Failure("Set write timeout");
+                        outputReady = true;
+                    }
+                    if (token.IsCancellationRequested) return;
+                    if (!WinUsb_WritePipe(usb, BulkOut, packet, packet.Length, out int sent, 0))
+                        throw Failure("Send setting");
+                    if (sent != packet.Length) throw new IOException("Incomplete setting transfer.");
+                }
                 if (!WinUsb_ReadPipe(usb, BulkIn, buffer, buffer.Length, out int count, 0))
                 {
                     if (Marshal.GetLastPInvokeError() == ErrorSemTimeout)
@@ -98,6 +113,10 @@ public static class Receiver
 
     [DllImport("winusb.dll", SetLastError = true)]
     private static extern bool WinUsb_SetPipePolicy(nint usb, byte pipe, uint policy, uint size, ref uint value);
+
+    [DllImport("winusb.dll", SetLastError = true)]
+    private static extern bool WinUsb_WritePipe(nint usb, byte pipe, [In] byte[] buffer,
+        int size, out int transferred, nint overlapped);
 
     [DllImport("winusb.dll", SetLastError = true)]
     private static extern bool WinUsb_ReadPipe(nint usb, byte pipe, [Out] byte[] buffer,

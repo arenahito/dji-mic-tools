@@ -1,0 +1,33 @@
+# DJI Mic Tools
+
+Read-only WinUI 3 monitor for the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Targets Windows 11 24H2 or later on x64 with .NET 11 and an existing WinUSB binding on USB interface MI_06 (2CA3:4011).
+
+## Run
+
+From PowerShell at the repository root with the .NET 11 SDK installed:
+
+```powershell
+dotnet build App
+& ".\App\bin\Debug\net11.0-windows10.0.26100.0\win-x64\DjiMicTools.exe"
+```
+
+The single window scrolls through RX, TX1 and TX2. Closing the window keeps monitoring in the notification area. Double-click the microphone, launch the app again or right-click and choose **Open window** to restore it. Choose **Exit** from the tray menu to release the receiver and quit. Windows may place the icon in the hidden icons area.
+
+The microphone shows the lowest known battery among connected transmitters. Hover for individual codes. Codes 1–4 use green, 5 amber and 6–7 red. A slash means no receiver or no connected transmitters. A question mark means missing or expired status, unavailable access or no known battery. The app retries unavailable receivers every two seconds. A missing status for 3.5 seconds hides stale readings. Input levels expire after 1.5 seconds.
+
+The receiver and transmitter can both identify themselves as DJI Mic Mini 2. Settings use the public v2 mappings for this combination. Identity and settings may arrive separately. Levels are raw bytes and battery codes are ordinal, with 1 toward full and 7 toward empty. Neither reading is a percentage. The UI shows serial numbers and address suffixes, so redact screenshots before sharing.
+
+## Diagnostics
+
+```powershell
+dotnet run --project Tests
+# Choose Exit from the tray menu before probing the physical receiver.
+dotnet run --project Tests -- --probe
+```
+
+The first command runs synthetic tests without hardware. The second listens for 12 seconds and prints selected fields and counts without serials, address suffixes or packet dumps. Only the WinUSB bulk IN endpoint 0x86 is read. No device commands, audio capture or driver installation are involved.
+
+## Protocol references
+
+Independent implementation based on the [v2 frame and record descriptions](https://github.com/lanaswbj/Dji-mic-mini-2-control/blob/main/PROTOCOL.md), [dji-mic-mo model rules](https://github.com/usokawa/dji-mic-mo/blob/main/dji-mic-mo.py), and [dji-mic-bar battery gauge](https://github.com/zamai/dji-mic-bar). Unknown message types are ignored.
+

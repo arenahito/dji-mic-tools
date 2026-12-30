@@ -1,10 +1,25 @@
 # DJI Mic Tools
 
-Monitor battery levels and audio input, adjust device settings and test your microphone with the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Requires Windows 11 24H2 or later on x64.
+Monitor battery levels and audio input, adjust device settings and test your microphone with the DJI Mic Series Mobile Receiver and DJI Mic Mini 2 transmitters. Requires Windows 11 24H2 or later on x64 or ARM64.
 
 ## Install and update
 
-Run `DJIMicTools-Setup-<version>.exe` to install for the current user. The installer includes the required runtimes, creates a Start menu shortcut and offers an optional desktop shortcut. **Launch DJI Mic Tools** is selected by default on the final page. Clear it before clicking **Finish** to skip launching the app. Silent installs skip the launch. Setup does not change drivers.
+Check **Settings → System → About → System type** and download the package for your processor. Both formats include the required runtimes.
+
+| Processor | Installer | Portable ZIP |
+| --- | --- | --- |
+| x64 | `DJIMicTools-Setup-<version>-x64.exe` | `DJIMicTools-Portable-<version>-x64.zip` |
+| ARM64 | `DJIMicTools-Setup-<version>-arm64.exe` | `DJIMicTools-Portable-<version>-arm64.zip` |
+
+### Portable ZIP
+
+Extract the entire ZIP to a new folder and run `DjiMicTools.exe`. Keep the files together. Tray and window preferences are saved in `%LOCALAPPDATA%\DjiMicTools` and shared with the installed app.
+
+Before moving or deleting the folder, turn off **Launch at Windows sign-in** if enabled and choose **Exit** from the tray menu. To update, extract the new ZIP to a fresh folder and launch the new copy.
+
+### Installer
+
+Run the installer to install for the current user. It creates a Start menu shortcut and offers an optional desktop shortcut. **Launch DJI Mic Tools** is selected by default on the final page. Clear it before clicking **Finish** to skip launching the app. Silent installs skip the launch. Setup does not change drivers.
 
 To update, choose **Exit** from the tray menu and run the newer installer. To uninstall, exit the app and use **Settings → Apps → Installed apps** in Windows. Uninstall removes the installed app's sign-in entry. Local preferences are kept unless you choose to remove them. The receiver's driver and device settings stay in place.
 

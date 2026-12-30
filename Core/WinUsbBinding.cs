@@ -45,7 +45,8 @@ internal static class WinUsbBinding
 
     private static DeviceInfoSet SelectInboxDriver(out string inf)
     {
-        if (!OperatingSystem.IsWindows() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
+        if (!OperatingSystem.IsWindows() ||
+            RuntimeInformation.ProcessArchitecture is not (Architecture.X64 or Architecture.Arm64))
             throw Failure(InvalidData);
         var windows = new StringBuilder(MaxPath);
         uint length = GetSystemWindowsDirectoryW(windows, MaxPath);

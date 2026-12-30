@@ -11,10 +11,15 @@ VersionInfoVersion={#GetVersionNumbersString(PublishDir + "\" + ExeName)}
 VersionInfoProductName={#AppName}
 VersionInfoProductTextVersion={#AppVersion}
 SetupIconFile=..\App\DjiMicTools.ico
-OutputBaseFilename=DJIMicTools-Setup-{#AppVersion}
+OutputBaseFilename=DJIMicTools-Setup-{#AppVersion}-{#Arch}
 MinVersion=10.0.26100
+#if Arch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+#else
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
+#endif
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\{#AppName}
 DisableDirPage=yes

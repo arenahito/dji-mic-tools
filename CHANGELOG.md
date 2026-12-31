@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/arenahito/dji-mic-tools/compare/v0.1.0...v0.2.0) (2026-12-31)
+
+
+### Features
+
+* map DJI link button to configurable shortcuts and suppress volume up ([621c3f3](https://github.com/arenahito/dji-mic-tools/commit/621c3f316887923e6095cdd5ecb29f1ff1c6876e))
+
 ## 0.1.0 (2026-12-30)
 
 

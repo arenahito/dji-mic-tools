@@ -31,7 +31,7 @@
                 <Setter Property="Padding" Value="8,4,2,5"/>
             </Style>
             <Style x:Key="Setting" TargetType="Grid">
-                <Setter Property="MinHeight" Value="38"/>
+                <Setter Property="MinHeight" Value="46"/>
                 <Setter Property="BorderThickness" Value="0,0,0,1"/>
                 <Setter Property="BorderBrush" Value="#414856"/>
             </Style>
@@ -202,10 +202,39 @@
                             <ToggleSwitch x:Name="LaunchAtSignIn" AutomationProperties.Name="Launch at Windows sign-in"/>
                         </Grid>
                         <Grid Style="{StaticResource Setting}">
-                            <TextBlock Text="Show window on startup" Style="{StaticResource Label}"/>
+                            <TextBlock Text="Show on startup" Style="{StaticResource Label}"/>
                             <ToggleSwitch x:Name="ShowAtStartup" AutomationProperties.Name="Show window on startup"/>
                         </Grid>
-                        <TextBlock x:Name="StartupError" Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                        <Grid Style="{StaticResource Setting}" Padding="0,7,0,7" RowSpacing="4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Link button" Style="{StaticResource Label}"/>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                <Button x:Name="CaptureLink" Content="Record keys" Width="108" Padding="4,4"
+                                         ToolTipService.ToolTip="Press a shortcut. Esc to cancel."/>
+                                <Button x:Name="UseLink" Content="Use shortcut" Width="124" Visibility="Collapsed" Style="{StaticResource AccentButtonStyle}"/>
+                                <ComboBox x:Name="LinkKey" Width="124" AutomationProperties.Name="Link button key"/>
+                            </StackPanel>
+                            <TextBlock x:Name="LinkPreview" Grid.Row="1" MinHeight="32" TextWrapping="Wrap" Foreground="#65EBA3"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Padding="0,5,0,0"
+                                       FontSize="16" FontWeight="SemiBold" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/>
+                            <StackPanel x:Name="LinkChecks" Grid.Row="1" HorizontalAlignment="Right">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <CheckBox x:Name="LinkCtrl" Content="L Ctrl" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                    <CheckBox x:Name="LinkAlt" Content="L Alt" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                    <CheckBox x:Name="LinkShift" Content="L Shift" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                    <CheckBox x:Name="LinkWin" Content="L Win" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <CheckBox x:Name="RightCtrl" Content="R Ctrl" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                    <CheckBox x:Name="RightAlt" Content="R Alt" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                    <CheckBox x:Name="RightShift" Content="R Shift" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                    <CheckBox x:Name="RightWin" Content="R Win" Width="80" MinWidth="0" Height="32" Padding="6,0,0,0" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

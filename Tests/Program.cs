@@ -68,5 +68,6 @@ CommandTests.Run();
 MeterTests.Run();
 MicTestTests.Run();
 DriverTests.Run();
-Console.WriteLine("Protocol, field, tray, icon, device settings, command, meter, mic test and driver suites passed.");
+LinkTests.Run();
+Console.WriteLine("Protocol, field, tray, icon, device settings, command, meter, mic test, driver and link suites passed.");
 return 0;

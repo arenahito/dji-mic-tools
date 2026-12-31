@@ -35,6 +35,18 @@ Open **DJI Mic Tools** from the Start menu. Scroll through the window to see the
 
 For tray-only startup, enable **Launch at Windows sign-in** (off by default) and turn off **Show window on startup** (on by default). Turn off **Launch at Windows sign-in** before moving the app. **Show window on startup** applies to both sign-in and manual launches.
 
+## Link button
+
+Choose **App Settings > Link button** (default **Off**) and optional left/right modifiers. Earlier unsided settings use left modifiers.
+Click **Record keys** and press a shortcut. Press another shortcut to replace the preview. Select **Use shortcut** to save or **Cancel** to keep the previous binding. Only the focused button accepts input.
+Use the dropdown for system-reserved shortcuts or keys not on your keyboard.
+A short press and release on the supported mobile receiver's paired transmitter sends the
+shortcut to the active window, including when DJI Mic Tools is in the tray. While a transmitter is connected and the mapping is on, a Windows keyboard hook filters
+physical Volume Up events against DJI HID reports within 45 ms. Unmatched volume presses
+are sent back after a short delay. Simultaneous presses can be misclassified; elevated
+windows may reject forwarded input. No keyboard history is stored. Select Off to disable.
+Release held modifiers before tapping. Elevated windows may reject input.
+
 ## Battery and input levels
 
 Under **App Settings → Tray icon**, choose **TX1** (default), **TX2** or **Both TX**. A single microphone tracks the selected transmitter even if it disconnects. Dual bars always show TX1 on the left and TX2 on the right. Hover over the icon to see both battery codes.

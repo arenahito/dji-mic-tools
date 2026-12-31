@@ -95,8 +95,11 @@ internal sealed class TrayIcon : IDisposable
         }
     }
 
+    public Action<uint, nint>? InputMessage { get; set; }
+
     private nint OnMessage(nint window, uint msg, nuint w, nint l, nuint id, nuint context)
     {
+        if (msg is 0xFE or 0xFF) InputMessage?.Invoke(msg, l);
         if (msg == Callback && w == 1)
         {
             if (l == DoubleClick) open();

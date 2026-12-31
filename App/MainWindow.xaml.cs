@@ -27,7 +27,7 @@ public sealed partial class MainWindow : Window
     private readonly Task listener;
     private readonly nint hwnd;
     private uint windowDpi;
-    private double initialHeight = 566;
+    private double minimumHeightDip = 566;
     private bool cleanupComplete;
     private byte[]? renderedStatus;
     private readonly Identity?[] renderedUnits = new Identity?[3];
@@ -72,7 +72,7 @@ public sealed partial class MainWindow : Window
         {
             // Include non-client chrome and the fixed header, plus the full scroll content.
             double scale = Settings.XamlRoot.RasterizationScale;
-            initialHeight = AppWindow.Size.Height / scale - Settings.ActualHeight
+            minimumHeightDip = AppWindow.Size.Height / scale - Settings.ActualHeight
                 + SettingsContent.DesiredSize.Height + 1;
             ConstrainSize(presenter, initial: true);
         };
@@ -87,6 +87,7 @@ public sealed partial class MainWindow : Window
         tray = new TrayIcon(hwnd, () => queue.TryEnqueue(Open), () => queue.TryEnqueue(Exit));
         ConfigureTrayMode();
         ConfigureStartup();
+        ConfigureLink();
         AppWindow.Closing += (_, args) =>
         {
             if (cleanupComplete) return;
@@ -122,6 +123,9 @@ public sealed partial class MainWindow : Window
     {
         if (!lifetime.BeginExit()) return;
         timer.Stop();
+        tray.InputMessage = null;
+        linkInput.Dispose();
+        await linkInput.Completion;
         tray.Dispose();
         micTest.Cancel();
         await audioTask;
@@ -186,7 +190,7 @@ public sealed partial class MainWindow : Window
         int width = (int)(824 * dpi / 96);
         var display = DisplayArea.GetFromWindowId(AppWindow.Id, DisplayAreaFallback.Nearest);
         var work = display.WorkArea;
-        int minimumHeight = Math.Min(work.Height, (int)Math.Ceiling(initialHeight * dpi / 96));
+        int minimumHeight = Math.Min(work.Height, (int)Math.Ceiling(minimumHeightDip * dpi / 96));
         if (dpi != windowDpi)
         {
             windowDpi = dpi;
@@ -199,11 +203,12 @@ public sealed partial class MainWindow : Window
         var size = AppWindow.Size;
         if (initial)
         {
+            int startupHeight = Math.Min(work.Height, (int)Math.Round(minimumHeight * 1.3));
             var origin = display.OuterBounds;
             var position = AppWindow.Position;
             int x = Math.Clamp(position.X - origin.X, 0, Math.Max(0, work.Width - width));
-            int y = Math.Clamp(position.Y - origin.Y, 0, work.Height - minimumHeight);
-            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, minimumHeight), display);
+            int y = Math.Clamp(position.Y - origin.Y, 0, work.Height - startupHeight);
+            AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(x, y, width, startupHeight), display);
         }
         else if (size.Width != width || size.Height < minimumHeight)
             AppWindow.Resize(new Windows.Graphics.SizeInt32(width, Math.Max(size.Height, minimumHeight)));
@@ -274,8 +279,8 @@ public sealed partial class MainWindow : Window
         LaunchAtSignIn.IsOn = registered == true;
         ShowAtStartup.IsOn = startup.ShowWindow;
         syncingStartup = false;
-        StartupError.Text = registered == null ? "Windows sign-in registration unavailable or in use." : error;
-        StartupError.Visibility = StartupError.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+        string message = registered == null ? "Windows sign-in registration unavailable or in use." : error;
+        ToolTipService.SetToolTip(registered == null ? LaunchAtSignIn : ShowAtStartup, message.Length == 0 ? null : message);
     }
 
     private void ConfigureSettings()
@@ -420,6 +425,7 @@ public sealed partial class MainWindow : Window
                 }
             }
         }
+        linkInput.UpdateVolume(status.Receiver == ReceiverState.Live && (status.Tx1.HasValue || status.Tx2.HasValue));
         tray.Update(status, trayMode);
         if (!visible)
         {
